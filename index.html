@@ -34,7 +34,7 @@ button:disabled,input:disabled{opacity:.6;cursor:not-allowed}
 <div class="card">
   <div class="badge">🔒 ACESSO CONTROLADO</div>
   <h1>Sistema de Gestão SST</h1>
-  <p>Digite o Login e a Senha fornecidos pelo administrador.</p>
+  <p>Digite o Login e a Senha fornecidos pelo administrador. O login do cliente não é o e-mail.</p>
 
   <label for="loginField">Login</label>
   <input id="loginField" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Seu login">
@@ -48,6 +48,7 @@ button:disabled,input:disabled{opacity:.6;cursor:not-allowed}
   <button id="loginBtn" class="action primary" type="button">Entrar</button>
   <div id="msg" class="msg">Entre para continuar.</div>
   <div class="small">Sistema Comercial SST • acesso liberado pelo administrador</div>
+  <div class="small"><a href="./commercial-admin.html" style="color:#991b1b;font-weight:700">Acessar painel administrativo</a></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -79,13 +80,16 @@ $('pass').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click(
 $('loginBtn').onclick=async()=>{
   try{
     const login=$('loginField').value.trim().toLowerCase(),password=$('pass').value;
-    if(!login||!password)throw new Error('Informe o Login e a Senha.');
+    if(!login||!password){say('Informe o Login e a Senha.','err');return;}
+    if(login.includes('@')){say('Use o login cadastrado do cliente, sem e-mail. Para entrar como administrador, utilize o link abaixo.','err');return;}
+    if(!/^[a-z0-9._-]{3,32}$/.test(login)){say('Informe um login válido, com 3 a 32 caracteres.','err');return;}
     busy(true);say('Validando acesso...');
     const resolve=await Promise.race([
       fetch(RESOLVE_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({login})}),
       new Promise((_,reject)=>setTimeout(()=>reject(new Error('Tempo de conexão excedido. Tente novamente.')),12000))
     ]);
     const info=await resolve.json().catch(()=>({}));
+    if(resolve.status>=500||resolve.status===429)throw new Error('Serviço de acesso temporariamente indisponível. Tente novamente.');
     if(!resolve.ok||!info?.ok)throw new Error(info?.message||'Login ou senha incorretos.');
 
     const result=await Promise.race([
@@ -162,7 +166,8 @@ $('loginBtn').onclick=async()=>{
   }catch(e){
     busy(false);
     const t=String(e?.message||e||'Não foi possível entrar.');
-    say(t.includes('Acesso bloqueado')?t:(t.includes('Tempo de conexão')?t:'Login ou senha incorretos.'),'err');
+    const known=['Acesso bloqueado','Tempo de conexão','Serviço de acesso','Não foi possível iniciar a sessão'];
+    say(known.some(s=>t.includes(s))?t:(e instanceof TypeError?'Não foi possível conectar ao serviço de acesso. Verifique sua conexão e tente novamente.':'Login ou senha incorretos.'),'err');
   }
 };
 
